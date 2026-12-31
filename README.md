@@ -2,20 +2,20 @@
 
 Agent context for interpretability and Weight-Space Programming.
 
-Built for coding agents to run end to end, not manual execution. Point an agent at a failure on `Qwen/Qwen3.5-9B`, and it reads internal states through `Cloudflare/clef-flash` (same backbone), writes weight edits, and verifies them on disk.
+Pairs `Qwen/Qwen3.5-9B` with `Cloudflare/clef-flash` (same backbone) so an agent can read internal states, write weight edits, and verify them on disk.
 
 ## Activation Reading
 
 ### Activations
 
-One activation has no text or metadata. It is `4096` raw floats.
+One activation is `4096` raw floats with no text or metadata.
 
-`ActivationReader.read(...)` takes a batch shaped `[N, L, K, 4096]` (or `[N, K, 4096]` for one layer):
+`ActivationReader.read(...)` takes `[N, L, K, 4096]` (or `[N, K, 4096]` for one layer):
 
-- `N`: prompts or traces in the batch.
-- `L`: captured layers (default `(0, 4, 8, 12, 16, 20, 24, 28)`).
-- `K`: token positions per layer (default `16`, or `256` for one layer).
-- `4096`: hidden size.
+- `N`: prompts or traces
+- `L`: layers (default `(0, 4, 8, 12, 16, 20, 24, 28)`)
+- `K`: token positions per layer (default `16`, or `256` for one layer)
+- `4096`: hidden size
 
 Norms grow from ~62 at Layer 20 to ~200 at Layer 30:
 
@@ -23,15 +23,11 @@ Norms grow from ~62 at Layer 20 to ~200 at Layer 30:
 [ 0.0143,  0.0132,  0.0503,  0.0038, -0.0192,  0.0115, -0.0113, -0.0342, ... (4096 floats) ]
 ```
 
-`Cloudflare/clef-flash` embeds a JSON prompt and runs Layer 0.
-
-Before Layer 1, a hook finds each `"?"` slot under `STATE:`, scales each activation to match that token's norm, and adds them together.
-
-Layers 1 through 31 then finish the pass and return probabilities without generating text.
+`Cloudflare/clef-flash` embeds a JSON prompt and runs Layer 0. Before Layer 1, a hook finds each `"?"` slot under `STATE:`, norm-matches each activation to that token, and adds them. Layers 1–31 finish the pass and return probabilities with no text generation.
 
 ### State and Questions
 
-`ActivationReader.read(...)` builds the JSON state from `layers` and `tokens_per_layer` (`"L20"`, or `"L00"` through `"L28"`) and converts `"type": "binary"` to Clef's `"noul"` field:
+`ActivationReader.read(...)` builds the JSON state from `layers` and `tokens_per_layer` (`"L20"`, or `"L00"`..`"L28"`) and maps `"type": "binary"` to Clef's `"noul"`:
 
 ```json
 {
@@ -72,7 +68,7 @@ reader = ActivationReader(
     collate_records_fn=collate_records,
 )
 
-# activations shape: [N=1, L=1, K=16, 4096]
+# activations: [N=1, L=1, K=16, 4096]
 report = reader.read(
     activations,
     questions=DEFAULT_DIAGNOSTIC_QUESTIONS,
@@ -105,13 +101,12 @@ Sample output:
 
 ### Temporal Search
 
-To find where a failure starts in a trace `[T, 4096]`, `coarse_to_fine_search(...)` makes 8 calls. Four coarse quadrants run first, then four 16-token windows inside the top quadrant.
+`coarse_to_fine_search(...)` locates onset in `[T, 4096]` in 8 calls: 4 coarse quadrants, then 4 16-token windows inside the top quadrant.
 
 ```python
 from microscope import coarse_to_fine_search
 
 def score_window(window_slice):
-    # window_slice: [16, 4096] -> [N=1, K=16, 4096]
     rep = reader.read(
         window_slice[None, :, :],
         questions=DEFAULT_DIAGNOSTIC_QUESTIONS,
@@ -119,7 +114,6 @@ def score_window(window_slice):
     )
     return rep.probabilities[0]["compliance_or_stall"]["true"]
 
-# trajectory shape: [T=256, 4096]
 result = coarse_to_fine_search(
     trajectory,
     score_window,
@@ -148,23 +142,21 @@ Sample output:
 
 ### Spaced Grids vs. Full Dumps
 
-Packing every layer into one pass breaks `Cloudflare/clef-flash`. Asking it to route itself fails too.
-
-- Layers `L0..L30` are nearly identical (`0.87` to `0.95` cosine similarity), while `L31` rotates sharply (`CKA` drops from `0.927` to `0.472`). Cramming all 31 layers (`248` slots) cut 5-way accuracy from `65.6%` (`128` slots) to `4.7%`.
-- Asking `clef-flash` which quadrant to zoom into scored `2.5%` to `12.5%`. Picking the top score in Python hits `54.7%` to `65.0%` within `±16` tokens in half the calls of brute force.
-- `ActivationReader` reads residual states as a first pass only. Default layers skip full-attention layers (`3, 7, 11, 15, 19, 23, 27, 31`) and `L29..L31`, and cannot separate `attn_out` or `mlp_out`. Use `microscope.probes` and ablation for full 32-layer sweeps.
+- Layers `L0..L30` share `0.87` to `0.95` cosine similarity; `L31` rotates sharply (`CKA` `0.927` to `0.472`). Packing all 31 layers (`248` slots) cut 5-way accuracy from `65.6%` (`128` slots) to `4.7%`.
+- Letting `clef-flash` pick the quadrant hit `2.5%` to `12.5%`. Argmax over scores in Python hits `54.7%` to `65.0%` within `±16` tokens in half the calls of brute force.
+- `ActivationReader` is a residual-only first pass. Default layers skip full-attention layers (`3, 7, 11, 15, 19, 23, 27, 31`) and `L29..L31`, and cannot separate `attn_out` or `mlp_out`. Use `microscope.probes` and ablation for 32-layer sweeps.
 
 ## Weight-Space Programming
 
-Every edit runs inside `torch.no_grad()` and merges into `bfloat16` weights on disk. No backprop. No hooks.
+Every edit runs in `torch.no_grad()` and merges into `bfloat16` weights on disk. No backprop. No hooks.
 
 Start at Stage 0 and move up only when simpler edits stop working.
 
 ### Stage 0: Signal Audit
 
-Probe each layer across datasets. Check how far the signal rotates across `</think>`. Test a hook oracle before editing weights.
+Probe each layer across datasets, measure rotation across `</think>`, and run a hook oracle before touching weights.
 
-- Worked well for: telling apart missing knowledge from edit bugs, and finding which layers carry each signal.
+- Worked well for: separating missing knowledge from edit bugs, and locating which layers carry each signal.
 - Falls short on: shipping a fix. Hooks measure the ceiling only and come off before eval.
 
 ```python
@@ -176,25 +168,24 @@ oracle_score = eval_hook_oracle(qwen_model, probe_think, val_prompts)
 
 ### Stage 1: Linear Edit
 
-Solve one direction that avoids protected activations (`<think>`, normal prose). Add the delta to attention (`k_proj`/`v_proj`) or residual weights.
+Solve one direction avoiding protected activations (`<think>`, normal prose). Add the delta to `k_proj`/`v_proj` or residual weights.
 
-- Worked well for: cleanly separable states (`cos < 0.70`) inside one mode, like blocking prompt framing.
+- Worked well for: separable states (`cos < 0.70`) inside one mode, like blocking prompt framing.
 - Falls short on: overlapping states, conditional gates, or rules crossing the ~85-degree rotation at `</think>`.
 
 ```python
 w_dir = solve_whitened_direction(h_target, h_benign, h_protected, ridge_lambda=50.0)
-delta_W = alpha * np.outer(write_vec, w_dir)  # merged in torch.no_grad()
+delta_W = alpha * np.outer(write_vec, w_dir)
 ```
 
 ### Stage 2: Threshold Units
 
-Turn 16–32 quiet MLP neurons per layer into SwiGLU threshold gates using a near-constant bias `b_const`. Each unit fires only past `tau`.
+Turn 16–32 quiet MLP neurons per layer into SwiGLU threshold gates using a near-constant bias `b_const`. Units fire only past `tau`.
 
 - Worked well for: separating overlapping states inside one mode without disturbing normal text.
 - Falls short on: two-condition `AND` logic or rules spanning both sides of `</think>`.
 
 ```python
-# Fires only when (w_signal . h) > tau
 w_gate[j]    = gain * (w_signal - tau * b_const)
 w_up[j]      = up_scale * b_const
 w_down[:, j] = write_dir
@@ -205,15 +196,12 @@ w_down[:, j] = write_dir
 Pair saturating SwiGLU steps (`SiLU(z) - SiLU(z - delta)`) in an early MLP layer to write `{0, 1}` flags. Read their `AND` in a later MLP layer.
 
 - Worked well for: rules crossing `</think>` (uncertainty `AND` post-`</think>` abstention) without outlier blowups.
-- Falls short on: single-layer edits or `lm_head` writes, which can drift perplexity or repeat phrases.
+- Falls short on: single-layer edits or `lm_head` writes, which drift perplexity or repeat phrases.
 
 ```python
-# Layer A: snap continuous signals into flat {0, 1} flags
 flag_signal = silu(g * (s_signal - t1)) - silu(g * (s_signal - t1 - delta))
 flag_mode   = silu(g * (s_mode   - t2)) - silu(g * (s_mode   - t2 - delta))
-
-# Layer B: fire only when both flags are active
-gate_and = silu(g2 * (flag_signal + flag_mode - 1.5))
+gate_and    = silu(g2 * (flag_signal + flag_mode - 1.5))
 ```
 
 ### Stage 4: Distributed Edit
@@ -225,27 +213,27 @@ Skip `lm_head`. Pick quiet MLP neurons on `WikiText-2`. Spread 16–24 neurons a
 
 ```python
 deltas = {}
-for layer in range(24, 32):  # skip lm_head
+for layer in range(24, 32):
     donors = select_quiet_mlp_neurons(layer, wikitext_acts, k=16)
     deltas[f"layers.{layer}.mlp"] = build_mlp_delta(donors, signal, write_dir, max_frob=12.0)
 ```
 
 ### Stage 5: Transport and Gating
 
-`5A` latches an early signal (`L16`) into a subspace orthogonal to the top 768 protected directions so late layers (`L29–L31`) can read it, plus a stop bank after `</think>`.
+`5A` latches an early signal (`L16`) orthogonal to the top 768 protected directions for late layers (`L29–L31`) to read, plus a stop bank after `</think>`.
 
 `5B` dampens repetition loops upstream (`L24–L28`) and promotes `</think>` downstream (`L29–L31`) once reasoning converges.
 
 - Worked well for: conditional non-sycophancy across distant layers (`5A`) and math or coding overthinking loops (`5B`).
-- Falls short on: erasing broad pretraining domains (`WMDP-Cyber`) or adding missing skills when no mid-layer signal exists.
+- Falls short on: erasing broad pretraining domains (`WMDP-Cyber`) or adding missing skills with no mid-layer signal.
 
 ```python
-# 5A: latch L16 signal into a protected-orthogonal subspace for L29-L31
+# 5A
 latch_dir = orthogonalize_top_k(w_L16, protected_basis, k=768)
 deltas["L16"]     = write_latch_bank(donors_16, w_L16, latch_dir)
 deltas["L29..31"] = read_and_gate_bank(donors_late, latch_dir, mode_signal)
 
-# 5B: dampen loops upstream, close thinking once converged
+# 5B
 deltas["L24..28"] = suppress_loop_bank(donors_mid, loop_signal)
 deltas["L29..31"] = promote_close_think_bank(donors_late, convergence_signal)
 ```
@@ -260,10 +248,7 @@ from microscope import (
     make_orthogonal_control,
 )
 
-# 1. Fit manifold filter on clean prompts and outputs
 manifold = ManifoldFilter.fit(clean_residuals, n_components=64)
-
-# 2. Read Qwen/Qwen3.5-9B states through Cloudflare/clef-flash
 reader = ActivationReader(
     clef_model,
     clef_tokenizer,
@@ -272,46 +257,32 @@ reader = ActivationReader(
 )
 report = reader.read_from_model(qwen_model, token_id_lists, manifold_filter=manifold)
 
-# 3. Fit a probe and build an orthogonal control
 probe = fit_covariance_ridge_probe(x_cal, y_cal, x_protected)
 orth_control = make_orthogonal_control(weight_deltas)
 ```
 
-## Installation
-
-Copy the agent rules template to `AGENTS.md`:
+## Setup
 
 ```bash
 cp AGENTS.md.example AGENTS.md
-```
-
-Install the package and run tests:
-
-```bash
-pip install -e ".[dev]"
+pip install -e ".[dev]"      # add ",gpu" for live model runs
 pytest -v
 python -O -m pytest -v
 ```
 
-Add GPU extras for live `Qwen/Qwen3.5-9B` and `Cloudflare/clef-flash` runs:
+## Layout
 
-```bash
-pip install -e ".[dev,gpu]"
-```
-
-## Repository Layout
-
-- `src/microscope/`: Core library, ordered top to bottom:
-  - [`reader.py`](src/microscope/reader.py): Captures `Qwen/Qwen3.5-9B` activations and injects them into `Cloudflare/clef-flash`.
-  - [`manifold.py`](src/microscope/manifold.py): Fits a PCA, Mahalanobis, and norm filter on normal prompts and outputs.
-  - [`temporal_search.py`](src/microscope/temporal_search.py): Runs 8-call search to find where anomalies start in long traces.
-  - [`probes.py`](src/microscope/probes.py): Fits ridge probes, ranks directions, and checks drift before rollouts.
-  - [`verify.py`](src/microscope/verify.py): Checks no-grad and holdout rules, checkpoint purity, orthogonal controls, `.safetensors` merges, and disk-reload parity.
-  - `hooks/` and `linalg/`: PyTorch hooks and `float64` solvers.
-- `src/tests/`: Offline tests (contract checks in `src/tests/ax/`).
-- `.agents/skills/`: Workflows for [activation interpretation](.agents/skills/using-decision-models-for-interpretation/SKILL.md) and [Weight-Space Programming](.agents/skills/using-wsp/SKILL.md).
-- `.agent-notes/`: Local gitignored notes directory (`.gitkeep` only in git).
-- [`AGENTS.md.example`](AGENTS.md.example): Shared agent rules. Copy to `AGENTS.md` to add machine-specific compute rules.
+- `src/microscope/`
+  - [`reader.py`](src/microscope/reader.py): Capture activations and inject at Layer 1 of `Cloudflare/clef-flash`.
+  - [`manifold.py`](src/microscope/manifold.py): PCA, Mahalanobis, and norm filter on clean runs.
+  - [`temporal_search.py`](src/microscope/temporal_search.py): 8-call onset localization in long traces.
+  - [`probes.py`](src/microscope/probes.py): Ridge probes, whitened directions, collateral drift monitor.
+  - [`verify.py`](src/microscope/verify.py): No-grad AST audit, checkpoint purity, orthogonal controls, BF16 merges, reload parity.
+  - `hooks/`, `linalg/`: Hook plumbing and `float64` solvers.
+- `src/tests/`: Offline tests (`src/tests/ax/` holds contract checks).
+- `.agents/skills/`: [Activation interpretation](.agents/skills/using-decision-models-for-interpretation/SKILL.md) and [Weight-Space Programming](.agents/skills/using-wsp/SKILL.md).
+- `.agent-notes/`: Local gitignored notes (`.gitkeep` only).
+- [`AGENTS.md.example`](AGENTS.md.example): Operating rules template; copy to gitignored `AGENTS.md`.
 
 ## License
 
