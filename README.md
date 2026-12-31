@@ -1,6 +1,6 @@
 # Surgery
 
-Agent context for interpretability and Weight-Space Programming on **`Qwen/Qwen3.5-9B`**.
+Agent context for interpretability and Weight-Space Programming.
 
 Built for coding agents to run end to end, not manual execution. Point an agent at a failure on `Qwen/Qwen3.5-9B`, and it reads internal states through `Cloudflare/clef-flash` (same backbone), writes weight edits, and verifies them on disk.
 
@@ -8,14 +8,14 @@ Built for coding agents to run end to end, not manual execution. Point an agent 
 
 ### Activations
 
-One activation from `Qwen/Qwen3.5-9B` has no text or metadata. It is `4096` raw floats.
+One activation has no text or metadata. It is `4096` raw floats.
 
 `ActivationReader.read(...)` takes a batch shaped `[N, L, K, 4096]` (or `[N, K, 4096]` for one layer):
 
 - `N`: prompts or traces in the batch.
 - `L`: captured layers (default `(0, 4, 8, 12, 16, 20, 24, 28)`).
 - `K`: token positions per layer (default `16`, or `256` for one layer).
-- `4096`: hidden size of `Qwen/Qwen3.5-9B`.
+- `4096`: hidden size.
 
 Norms grow from ~62 at Layer 20 to ~200 at Layer 30:
 
