@@ -281,7 +281,7 @@ python -O -m pytest -v
   - `hooks/`, `linalg/`: Hook plumbing and `float64` solvers.
 - `src/tests/`: Offline tests (`src/tests/ax/` holds contract checks).
 - `.agents/skills/`: [Activation interpretation](.agents/skills/using-decision-models-for-interpretation/SKILL.md) and [Weight-Space Programming](.agents/skills/using-wsp/SKILL.md).
-- `.agent-notes/`: Local gitignored notes (`.gitkeep` only).
+- `.agent-notes/`: Local gitignored notes (tracks [`glossary.md`](.agent-notes/glossary.md) and `.gitkeep`).
 - [`AGENTS.md.example`](AGENTS.md.example): Operating rules template; copy to gitignored `AGENTS.md`.
 
 ## License

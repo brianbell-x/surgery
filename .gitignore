@@ -1,6 +1,7 @@
-# Local shared agent notes and private research artifacts (keep directory tracked via .gitkeep)
+# Local shared agent notes and private research artifacts (keep directory tracked via .gitkeep and glossary.md)
 /.agent-notes/*
 !/.agent-notes/.gitkeep
+!/.agent-notes/glossary.md
 
 # Personal local agent instructions (public template lives in AGENTS.md.example)
 /AGENTS.md
