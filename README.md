@@ -1,8 +1,8 @@
 # Surgery
 
-Agent skills and tools for reading activations and writing Weight-Space Programming edits on **`Qwen/Qwen3.5-9B`**.
+Agent context for interpretability and Weight-Space Programming on **`Qwen/Qwen3.5-9B`**.
 
-Pairs **`Qwen/Qwen3.5-9B`** with **`Cloudflare/clef-flash`**, a decision model on the same backbone, to read internal states in one pass. Coding agents use those findings to write and verify weight edits directly on disk.
+Built for coding agents to run end to end, not manual execution. Point an agent at a failure on `Qwen/Qwen3.5-9B`, and it reads internal states through `Cloudflare/clef-flash` (same backbone), writes weight edits, and verifies them on disk.
 
 ## Activation Reading
 
@@ -158,7 +158,7 @@ Packing every layer into one pass breaks `Cloudflare/clef-flash`. Asking it to r
 
 Every edit runs inside `torch.no_grad()` and merges into `bfloat16` weights on disk. No backprop. No hooks.
 
-Start at Stage 0 and move up only when simpler edits stop working.
+Coding agents start at Stage 0 and move up only when simpler edits stop working.
 
 ### Stage 0: Signal Audit
 
