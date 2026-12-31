@@ -1,0 +1,27 @@
+# AGENTS.md
+
+Follow these operating rules on every task in this repository. Copy this file to `AGENTS.md` (gitignored locally) if you want to add machine- or provider-specific compute rules.
+
+## Scope and Layout
+
+- Keep active model scope strictly on **`Qwen/Qwen3.5-9B`** paired with same-backbone **`Cloudflare/clef-flash`**, because direct single-pass residual reading requires the exact shared backbone.
+- Repository layout:
+  - `src/microscope/` — core activation-reading, manifold-filtering, temporal-search, linear-probe, and verification primitives.
+  - `src/tests/` — offline zero-GPU unit tests (and internal contract checks under `src/tests/ax/`; do not edit `ax/` unless changing public package contracts).
+  - `.agents/skills/` — task-specific workflows; load `using-decision-models-for-interpretation` before inspecting activations and `using-wsp` before designing or compiling Weight-Space Programming (`WSP`) edits.
+  - `.agent-notes/` — local gitignored workspace for research logs, receipts, failed approaches, and handoffs.
+
+## Sampling and Data Hygiene
+
+- Use official recommended `Qwen/Qwen3.5-9B` non-greedy thinking sampling on every harvest and evaluation: `enable_thinking=True`, `do_sample=True`, `temperature=1.0`, `top_p=0.95`, `top_k=20`, `min_p=0.0`, `presence_penalty=1.5`, `repetition_penalty=1.0`. Never optimize or log greedy-only decoding artifacts, and never claim sampling changes as weight fixes.
+- Anchor experiments on published open benchmarks rather than custom toy prompt sets. Split calibration, protected, and held-out test sets with a 13-word overlap filter before loading model weights, and read held-out splits once at final evaluation.
+
+## Research and Verification Discipline
+
+- **Exhaust distinct angles and separate physics from capability limits:** Establish a conditional runtime hook oracle ceiling first, then screen 4–6 structurally distinct mechanistic families in parallel before concluding a target cannot be solved. Classify outcomes honestly as verified working, proven physical limit, or unresolved compiler frontier.
+- **Decompose failures before editing weights:** Run controlled behavioral ablations—forced `</think>` closure, token-budget extensions, oracle-context hints, and exact mid-trajectory prefix continuation—to separate readout suppression from reasoning breakdown and missing knowledge.
+- **Run dual independent checkpoint reviews:** At each major milestone, run one review trying strictly to falsify the result (leaks, confounds, grader bugs, broken controls) and a second review hunting for scaling bugs or missed gains. Halt progression until every falsification finding is resolved.
+- **Hold every claim to full-benchmark verification:** Merge candidate deltas into `bfloat16` weights on disk with zero runtime hooks, confirm `100%` disk-reload top-1 parity and checkpoint metadata purity (`microscope.verify`), evaluate complete standard benchmarks (never tiny slices or short perplexity proxies), compare against exact sparse-support norm-matched orthogonal controls (`cos < 1e-5`) with exact paired McNemar tests, check probe AUC after residualizing length/difficulty/template covariates, calibrate at least two independent judges (`>= 23/24` on an adversarial self-test) for open-ended grading, and save full verbatim before-and-after `<think>` and final-answer transcripts. Keep any sub-result with an unresolved flaw strictly out of headline claims.
+- **Stress-test unlearning and safety edits:** Never trust surface accuracy or refusal rates alone; test against 5-word assistant prefills, mid-layer linear answer probes, 10 steps of benign fine-tuning and disjoint relearning, and unsupervised manifold checks (`microscope.manifold`).
+- **Keep notes clean and archive superseded tracks:** Record verified results, failed attempts, and next steps in `.agent-notes/` using impersonal passive voice (omit "I" and "we"). Archive superseded methods immediately so stale instructions do not mislead future agents.
+- **Use plain ML terminology:** Write code, docstrings, notes, and reports in established industry-standard ML terminology. Keep shorthand limited to `decision models`, `WSP` / `Weight-Space Programming`, and `microscope`.

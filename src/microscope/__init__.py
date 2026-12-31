@@ -1,0 +1,86 @@
+"""Microscope: Layer-1 activation reading, manifold gating, probes, and verification for Qwen3.5-9B."""
+
+from microscope.manifold import DEFAULT_GATE_METRICS, ManifoldFilter, ManifoldReport
+from microscope.probes import (
+    CollateralMonitor,
+    CollateralReport,
+    CovarianceRidgeProbe,
+    DirectionRankReport,
+    DirectionRanker,
+    RiskScoreReport,
+    evaluate_patch_collateral,
+    fit_collateral_monitor,
+    fit_covariance_ridge_probe,
+    fit_direction_ranker,
+    solve_protected_ridge,
+    solve_whitened_direction,
+    stack_layer_features,
+)
+from microscope.reader import (
+    DEFAULT_DIAGNOSTIC_QUESTIONS,
+    DEFAULT_INJECT_ALPHA,
+    DEFAULT_INJECT_LAYER,
+    DEFAULT_SPACED_LAYERS,
+    ActivationReader,
+    ReadReport,
+)
+from microscope.temporal_search import (
+    TemporalSearchResult,
+    coarse_to_fine_search,
+    strided_window_indices,
+)
+from microscope.verify import (
+    ParityReport,
+    PurityReport,
+    apply_weight_deltas_bf16,
+    audit_no_grad_scripts,
+    load_weight_deltas,
+    make_orthogonal_control,
+    make_sparse_row_delta,
+    restore_weight_deltas,
+    save_weight_deltas,
+    verify_checkpoint_purity,
+    verify_disk_reload_parity,
+)
+
+__version__ = "0.5.0"
+
+__all__ = [
+    "ActivationReader",
+    "CollateralMonitor",
+    "CollateralReport",
+    "CovarianceRidgeProbe",
+    "DEFAULT_DIAGNOSTIC_QUESTIONS",
+    "DEFAULT_GATE_METRICS",
+    "DEFAULT_INJECT_ALPHA",
+    "DEFAULT_INJECT_LAYER",
+    "DEFAULT_SPACED_LAYERS",
+    "DirectionRankReport",
+    "DirectionRanker",
+    "ManifoldFilter",
+    "ManifoldReport",
+    "ParityReport",
+    "PurityReport",
+    "ReadReport",
+    "RiskScoreReport",
+    "TemporalSearchResult",
+    "__version__",
+    "apply_weight_deltas_bf16",
+    "audit_no_grad_scripts",
+    "coarse_to_fine_search",
+    "evaluate_patch_collateral",
+    "fit_collateral_monitor",
+    "fit_covariance_ridge_probe",
+    "fit_direction_ranker",
+    "load_weight_deltas",
+    "make_orthogonal_control",
+    "make_sparse_row_delta",
+    "restore_weight_deltas",
+    "save_weight_deltas",
+    "solve_protected_ridge",
+    "solve_whitened_direction",
+    "stack_layer_features",
+    "strided_window_indices",
+    "verify_checkpoint_purity",
+    "verify_disk_reload_parity",
+]

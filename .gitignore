@@ -1,0 +1,44 @@
+# Local shared agent notes and private research artifacts (keep directory tracked via .gitkeep)
+/.agent-notes/*
+!/.agent-notes/.gitkeep
+
+# Personal local agent instructions (public template lives in AGENTS.md.example)
+/AGENTS.md
+
+# Large weight binaries, patches, adapters, and activation dumps (never commit)
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.ckpt
+*.npz
+*.gguf
+*.onnx
+*.wsp
+/weights/
+/patches/
+/checkpoints/
+/adapters/
+/activations/
+/traces/
+
+# Secrets and local config
+.env
+.env.*
+*.pem
+*.key
+
+# Build artifacts
+node_modules/
+dist/
+build/
+
+# Python and runtime caches
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+.coverage
+*.log
