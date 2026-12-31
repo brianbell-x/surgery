@@ -1,8 +1,8 @@
 # Surgery
 
-Tools for reading activations and verifying Weight-Space Programming edits on **`Qwen/Qwen3.5-9B`**.
+Agent skills and tools for reading activations and writing Weight-Space Programming edits on **`Qwen/Qwen3.5-9B`**.
 
-Pairs **`Qwen/Qwen3.5-9B`** with **`Cloudflare/clef-flash`**, a decision model on the same backbone, to read internal states in one pass.
+Pairs **`Qwen/Qwen3.5-9B`** with **`Cloudflare/clef-flash`**, a decision model on the same backbone, to read internal states in one pass. Coding agents use those findings to write and verify weight edits directly on disk.
 
 ## Activation Reading
 
