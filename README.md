@@ -158,7 +158,7 @@ Packing every layer into one pass breaks `Cloudflare/clef-flash`. Asking it to r
 
 Every edit runs inside `torch.no_grad()` and merges into `bfloat16` weights on disk. No backprop. No hooks.
 
-Coding agents start at Stage 0 and move up only when simpler edits stop working.
+Start at Stage 0 and move up only when simpler edits stop working.
 
 ### Stage 0: Signal Audit
 
