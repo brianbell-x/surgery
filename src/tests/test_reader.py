@@ -160,7 +160,7 @@ class _TinyClefModel(torch.nn.Module):
         return outputs
 
 
-def test_capture_spaced8_and_dense256_leaves_zero_hooks() -> None:
+def test_capture_spaced_layers_and_256_token_span_leaves_zero_hooks() -> None:
     source = _TinyQwenBackbone(n_layers=32, hidden_dim=16)
     clef = _TinyClefModel(hidden_dim=16)
     tok = _TinyTokenizer()

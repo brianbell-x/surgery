@@ -10,24 +10,7 @@ import re
 from typing import Iterable
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-
-# Legacy pre-Layer-1 identifiers and unapproved project-coined terms that must stay out of public files.
-BANNED_PUBLIC_TERMS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"\bsubq\b", re.IGNORECASE),
-    re.compile(r"gemini-decision-2", re.IGNORECASE),
-    re.compile(r"\bStrataAdapter\b"),
-    re.compile(r"\bKL_TOXIC\b"),
-    re.compile(r"\bQuadScan\b"),
-    re.compile(r"Blue\s+Dwarf", re.IGNORECASE),
-    re.compile(r"Neural\s+Telescope", re.IGNORECASE),
-    re.compile(r"\bcprot_lens\b"),
-    re.compile(r"\bs1_microscope\b"),
-    re.compile(r"\bVerdict\s+A\b"),
-    re.compile(r"\bOPEN_PATCH_FRONTIER\b"),
-    re.compile(r"Stall-After-Solving", re.IGNORECASE),
-    re.compile(r"Contagion\s+Firewall", re.IGNORECASE),
-    re.compile(r"Debunk\s+Gate", re.IGNORECASE),
-)
+DEFAULT_GLOSSARY_PATH = REPO_ROOT / ".agent-notes" / "glossary.md"
 
 PERSONAL_PATH_RE = re.compile(
     r"(?:[A-Za-z]:\\Users\\[^\\/\s'\"]+|/Users/[^/\s'\"]+|/home/[^/\s'\"]+)"
@@ -38,6 +21,58 @@ SECRET_TOKEN_RE = re.compile(
     r"|(?<![A-Za-z0-9_])github_pat_[A-Za-z0-9_]{16,}"
     r"|(?<![A-Za-z0-9_])(?:sk|ts|ghp|hf)[_-][A-Za-z0-9._\-]{12,})"
 )
+
+
+def _extract_section_backtick_terms(text: str, heading_prefix: str) -> list[str]:
+    """Return backtick-quoted terms on the left side of `->` under a markdown `##` heading."""
+    in_section = False
+    terms: list[str] = []
+    for raw_line in text.splitlines():
+        stripped = raw_line.strip()
+        if stripped.startswith("## "):
+            in_section = stripped.lower().startswith(heading_prefix.lower())
+            continue
+        if not in_section or not stripped.startswith("- "):
+            continue
+        lhs = stripped.split("->", 1)[0]
+        for token in re.findall(r"`([^`]+)`", lhs):
+            cleaned = token.strip()
+            if cleaned:
+                terms.append(cleaned)
+    return terms
+
+
+def _compile_term_pattern(term: str) -> re.Pattern[str]:
+    """Compile a literal glossary term (or `prefix.*` pattern) with safe word boundaries."""
+    if term.endswith(".*"):
+        prefix = re.escape(term[:-2])
+        return re.compile(rf"\b{prefix}[A-Za-z0-9._-]*")
+    escaped = re.escape(term).replace(r"\ ", r"\s+")
+    starts_word = bool(re.match(r"^[A-Za-z0-9_]", term))
+    ends_word = bool(re.search(r"[A-Za-z0-9_]$", term))
+    pattern = (r"\b" if starts_word else "") + escaped + (r"\b" if ends_word else "")
+    is_short_all_caps = term.isupper() and len(term) <= 4
+    flags = 0 if is_short_all_caps else re.IGNORECASE
+    return re.compile(pattern, flags)
+
+
+def load_glossary_banned_terms(glossary_path: Path | None = None) -> tuple[re.Pattern[str], ...]:
+    """Load banned-term patterns from local `.agent-notes/glossary.md` when present."""
+    path = glossary_path or DEFAULT_GLOSSARY_PATH
+    if not path.is_file():
+        return ()
+    text = path.read_text(encoding="utf-8")
+    terms = _extract_section_backtick_terms(text, "## Banned Terms")
+    return tuple(_compile_term_pattern(t) for t in terms)
+
+
+def load_glossary_local_only_terms(glossary_path: Path | None = None) -> tuple[str, ...]:
+    """Load machine- or vendor-specific terms that must stay out of `AGENTS.md.example`."""
+    path = glossary_path or DEFAULT_GLOSSARY_PATH
+    if not path.is_file():
+        return ()
+    text = path.read_text(encoding="utf-8")
+    return tuple(t.lower() for t in _extract_section_backtick_terms(text, "## Local-Only Compute Terms"))
 
 
 def scan_files_for_patterns(

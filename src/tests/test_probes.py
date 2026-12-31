@@ -29,9 +29,9 @@ def test_dual_woodbury_matches_exact_primal_normal_equations() -> None:
 
     w_dual = solve_protected_ridge(xc, yc, xp, alpha_protected=alpha, ridge_lambda=lam)
     c_cal = (xc.T @ xc) / n_cal
-    c_prot = (xp.T @ xp) / n_prot
+    c_protected = (xp.T @ xp) / n_prot
     rhs = (xc.T @ yc) / n_cal
-    w_primal = np.linalg.solve(c_cal + alpha * c_prot + lam * np.eye(d), rhs)
+    w_primal = np.linalg.solve(c_cal + alpha * c_protected + lam * np.eye(d), rhs)
 
     assert w_dual.shape == (d, m)
     assert float(np.max(np.abs(w_dual - w_primal))) < 1e-10

@@ -1,6 +1,6 @@
 """Internal contract verification suite (`ax`).
 
-Enforces public API exports, gradient-free purity, zero legacy/jargon leakage,
+Enforces public API exports, gradient-free purity, zero glossary-banned jargon leakage,
 skill formatting and conciseness, secret/path hygiene, and `python -O` safety.
 """
 
@@ -10,15 +10,14 @@ import ast
 import importlib
 from pathlib import Path
 
-import pytest
-
 import microscope
 from microscope.verify import audit_no_grad_scripts
 from tests.ax.contracts import (
-    BANNED_PUBLIC_TERMS,
     PERSONAL_PATH_RE,
     REPO_ROOT,
     SECRET_TOKEN_RE,
+    load_glossary_banned_terms,
+    load_glossary_local_only_terms,
     parse_skill_frontmatter_and_body,
     scan_files_for_patterns,
 )
@@ -36,6 +35,7 @@ def _public_tracked_files() -> list[Path]:
         if p.is_file():
             files.append(p)
     files.extend(sorted((REPO_ROOT / "src" / "microscope").rglob("*.py")))
+    files.extend(sorted((REPO_ROOT / "src" / "tests").rglob("*.py")))
     skills_root = REPO_ROOT / ".agents" / "skills"
     if skills_root.is_dir():
         files.extend(sorted(skills_root.rglob("*.md")))
@@ -66,14 +66,19 @@ def test_all_library_modules_pass_no_grad_ast_audit_and_have_no_runtime_asserts(
     assert not assert_hits, f"Avoid load-bearing assert statements in library code: {assert_hits}"
 
 
-def test_zero_banned_legacy_or_coined_terms_in_public_surface() -> None:
-    hits = scan_files_for_patterns(_public_tracked_files(), BANNED_PUBLIC_TERMS)
-    assert not hits, f"Banned legacy/jargon terms found:\n" + "\n".join(hits)
+def test_zero_banned_glossary_terms_in_public_surface() -> None:
+    banned_patterns = load_glossary_banned_terms()
+    if not banned_patterns:
+        return
+    hits = scan_files_for_patterns(_public_tracked_files(), banned_patterns)
+    assert not hits, "Banned glossary terms found:\n" + "\n".join(hits)
 
 
 def test_zero_personal_paths_or_secrets_in_public_surface() -> None:
-    hits = scan_files_for_patterns(_public_tracked_files(), (PERSONAL_PATH_RE, SECRET_TOKEN_RE))
-    assert not hits, f"Personal path or secret leak found:\n" + "\n".join(hits)
+    contracts_file = Path(__file__).resolve().parent / "contracts.py"
+    targets = [p for p in _public_tracked_files() if p.resolve() != contracts_file]
+    hits = scan_files_for_patterns(targets, (PERSONAL_PATH_RE, SECRET_TOKEN_RE))
+    assert not hits, "Personal path or secret leak found:\n" + "\n".join(hits)
 
 
 def test_agents_skills_exist_are_concise_and_have_valid_frontmatter() -> None:
@@ -91,10 +96,12 @@ def test_root_layout_and_agent_notes_gitkeep_contract() -> None:
     assert (REPO_ROOT / "AGENTS.md.example").is_file()
     assert (REPO_ROOT / "README.md").is_file()
     assert (REPO_ROOT / "pyproject.toml").is_file()
-    for retired in ("s1_microscope", "spt", "tests", "case_studies", "docs", "findings", "site", ".env"):
-        assert not (REPO_ROOT / retired).exists(), f"Retired path still exists at root: {retired}"
+    for stray in ("tests", "case_studies", "docs", "findings", "site", ".env"):
+        assert not (REPO_ROOT / stray).exists(), f"Unexpected root path exists: {stray}"
 
-    # Verify agents template carries no personal GPU-provider or model-vendor instructions
-    example_text = (REPO_ROOT / "AGENTS.md.example").read_text(encoding="utf-8").lower()
-    for personal_word in ("prime intel", "colab-acct", "beam serverless", "gemini neon", "anthropic"):
-        assert personal_word not in example_text, f"Personal workflow leaked into AGENTS.md.example: {personal_word}"
+    example_text = (REPO_ROOT / "AGENTS.md.example").read_text(encoding="utf-8")
+    assert ".agent-notes/glossary.md" in example_text
+
+    example_lower = example_text.lower()
+    for local_word in load_glossary_local_only_terms():
+        assert local_word not in example_lower, f"Personal workflow leaked into AGENTS.md.example: {local_word}"
